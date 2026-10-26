@@ -323,7 +323,7 @@ export function createSubscriptionRpcHandler({ authHandler, usageReader, account
       }
     }
     const result = await authHandler(endpoint, payload, signal)
-    if (result.ok === true && (endpoint === 'logout' || endpoint === 'account/select' || endpoint === 'account/remove'
+    if (result.ok === true && (endpoint === 'logout' || endpoint === 'account/select' || endpoint === 'account/remove' || endpoint === 'account/import-local'
       || (endpoint === 'login/status' && result.value?.authenticated === true))) {
       // The account transaction has committed. Auxiliary cache failures must not
       // misreport that transaction or prevent the remaining invalidations.
@@ -339,7 +339,7 @@ export function createSubscriptionRpcHandler({ authHandler, usageReader, account
         try { onCleanupFailure?.() } catch { /* Diagnostics must not change account results. */ }
       }
       if (endpoint !== 'logout') void Promise.resolve().then(() => modelCatalog?.refresh({ signal: undefined })).catch(() => {})
-    } else if (result.ok === true && (endpoint === 'status' || result.value?.authenticated === true)) {
+    } else if (result.ok === true && (endpoint === 'status' || result.value?.authenticated === true) && !(endpoint === 'status' && payload?.localOnly === true)) {
       void modelCatalog?.refresh({ signal: undefined }).catch(() => {})
     }
     return result

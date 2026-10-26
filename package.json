@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-subscription",
-  "version": "3.1.7",
+  "version": "3.1.8-dev.1",
   "packageManager": "pnpm@11.26.0",
   "description": "Use ChatGPT and Codex subscriptions in DeepSeek Harness with OAuth, quota, safe resets, web search, images and Fast mode, and control DSH from the ChatGPT mobile app (Beta)",
   "type": "module",
@@ -74,12 +74,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WSL043/dsh-codex-subscription.git"
+    "url": "git+https://github.com/auimus/dsh-codex-subscription.git"
   },
   "bugs": {
     "url": "https://github.com/WSL043/dsh-codex-subscription/issues"
   },
-  "homepage": "https://github.com/WSL043/dsh-codex-subscription",
+  "homepage": "https://github.com/auimus/dsh-codex-subscription",
   "engines": {
     "node": "^22.19.0 || >=24.0.0"
   },

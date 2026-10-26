@@ -31,6 +31,7 @@ const z = createRequire(import.meta.resolve('@deepseek-ai/dsh-settings'))('@deep
 
 import { createCodexAuthService, DshOAuthCredentialStore } from './credential-store.js'
 import { DshOAuthAccountVault } from './account-vault.js'
+import { createLocalCodexAuthSource } from './local-codex-auth.js'
 import { openCodexAuthUrl } from './external-url.js'
 import { CodexLoginCoordinator, createCodexRpcHandler } from './login-coordinator.js'
 import { createCodexNetworkTransport } from './oauth-network.js'
@@ -156,6 +157,7 @@ export function apply(ctx, config = {}) {
     key: ACCOUNT_VAULT_KEY,
     legacyRef: CREDENTIAL_REF,
     legacyRefs: [LEGACY_CREDENTIAL_REF],
+    localAuth: createLocalCodexAuthSource(),
   })
   const store = new DshOAuthCredentialStore(ctx.credentials, CREDENTIAL_REF, [LEGACY_CREDENTIAL_REF], {
     expirySkewMs: OAUTH_EXPIRY_SKEW_MS,

@@ -105,7 +105,7 @@ test('release is a prebuilt, documented, removable DSH bundle', () => {
   assert.equal(pkg.name, 'dsh-codex-subscription')
   // Internal dev packages can enter main without changing the documented stable install or release channel.
   assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-(?:beta|dev)\.\d+)?$/u)
-  assert.equal(pkg.homepage, 'https://github.com/WSL043/dsh-codex-subscription')
+  assert.equal(pkg.homepage, 'https://github.com/auimus/dsh-codex-subscription')
   assert.equal('prepare' in pkg.scripts, false, 'GitHub installs use committed build output')
   assert.equal(pkg.dependencies?.['@earendil-works/pi-ai'], undefined)
   const supportedDshReleases = new Set([...compatibility.supported, ...compatibility.previews])
@@ -158,37 +158,39 @@ test('public docs contain only user-facing product and operation information', (
   assert.match(docs, /reset time|重置时间/iu)
   assert.doesNotMatch(docs, /AGENTS\.md/u)
   assert.doesNotMatch(docs, /prompt_cache_key|previous_response_id|backend-api|autoInstallPeers|profiles\/node_modules/iu)
-  assert.doesNotMatch(docs, /github\.com\/WSL043\/(?!(?:dsh-codex-subscription|DSH-Portable)(?:[\/)#]|$))[\w.-]+/iu)
+  assert.doesNotMatch(docs, /github\.com\/WSL043\/(?!(?:dsh-codex-subscription|DSH-Portable)(?:[\/)#"'>]|$))[\w.-]+/iu)
   assert.doesNotMatch(docs, /安装提示词|更新提示词|卸载提示词|install prompt|update prompt|uninstall prompt/iu)
-  assert.doesNotMatch(docs, /开发与验收|development and verification|pnpm test|pnpm run build|测试覆盖|release-contract|28 项/iu)
+  assert.match(text('README.md'), /pnpm install --frozen-lockfile[\s\S]*pnpm run build[\s\S]*pnpm pack/u, 'the fork must document a reproducible local package')
   assert.equal(docs.includes(compatibility.latestTested), true)
   assert.doesNotMatch(docs, /0\.1\.0-rc\.(?:6|7)|v0\.2\.1|1\.1\.0-beta\.0/iu)
   assert.equal(existsSync(new URL('../docs/CACHE.md', import.meta.url)), false)
 })
 
-test('GitHub defaults to Chinese and links a complete English README', () => {
+test('GitHub presents the Chinese fork README and identifies its upstream English documentation', () => {
   const readmeZh = text('README.md')
   const readme = text('README.en.md')
-  assert.match(readmeZh, /# DSH Codex Subscription[\s\S]*把 ChatGPT \/ Codex 订阅直接接入 DeepSeek Harness/u)
-  assert.match(readmeZh, /\[English\]\(https:\/\/github\.com\/WSL043\/dsh-codex-subscription\/blob\/main\/README\.en\.md\)/u)
+  assert.match(readmeZh, /DSH Codex Subscription[\s\S]*在 DSH 继续使用你的 Codex 登录/u)
+  assert.match(readmeZh, /\[上游 README\]\(https:\/\/github\.com\/WSL043\/dsh-codex-subscription\/blob\/main\/README\.en\.md\)/u)
+  assert.match(readmeZh, /定制 fork[\s\S]*上游 npm[\s\S]*不同/u)
+  assert.doesNotMatch(readmeZh, /img\.shields\.io\/npm\/(?:v|dt)\/dsh-codex-subscription/u, 'upstream npm statistics must not be presented as fork releases')
   assert.match(readme, /\[简体中文\]\(https:\/\/github\.com\/WSL043\/dsh-codex-subscription\/blob\/main\/README\.md\)/u)
-  for (const doc of [readme, readmeZh]) {
+  for (const doc of [readme]) {
     assert.match(doc, /img\.shields\.io\/npm\/v\/dsh-codex-subscription/u)
     assert.match(doc, /img\.shields\.io\/npm\/dt\/dsh-codex-subscription/u)
     assert.doesNotMatch(doc, /img\.shields\.io\/npm\/d(?:m|w|y)\/dsh-codex-subscription/u)
     assert.match(doc, /npmjs\.com\/package\/dsh-codex-subscription/u)
   }
-  assert.match(readmeZh, /## 准备 DSH[\s\S]*www\.deepseek\.com\/harness\/[\s\S]*DSH-Portable[\s\S]*Windows、macOS 和 Linux[\s\S]*社区便携桌面分发[\s\S]*github\.com\/deepseek-ai\/deepseek-harness#run[\s\S]*## 安装[\s\S]*### 在插件页面安装/u)
+  assert.match(readmeZh, /## 开始使用[\s\S]*github\.com\/auimus\/dsh-codex-subscription[\s\S]*\.tgz/u)
   assert.match(readme, /## Prepare DSH[\s\S]*www\.deepseek\.com\/harness\/[\s\S]*DSH-Portable[\s\S]*community portable desktop distribution for Windows, macOS, and Linux[\s\S]*github\.com\/deepseek-ai\/deepseek-harness#run[\s\S]*## Install[\s\S]*### Install from the Plugins page/u)
   assert.doesNotMatch(`${readme}\n${readmeZh}`, /社区便携包|community DSH-Portable package/iu)
-  assert.match(readmeZh, /本项目的问题反馈[\s\S]*github\.com\/WSL043\/dsh-codex-subscription\/issues[\s\S]*github\.com\/deepseek-ai\/deepseek-harness\/discussions/u)
+  assert.match(readmeZh, /本 fork[\s\S]*github\.com\/auimus\/dsh-codex-subscription/u)
   assert.match(readme, /project feedback[\s\S]*github\.com\/deepseek-ai\/deepseek-harness\/discussions/u)
   assert.doesNotMatch(`${readme}\n${readmeZh}`, /依次粘贴下面两行|paste these two lines in order|下面三行|three lines/iu)
   assert.doesNotMatch(`${readme}\n${readmeZh}`, /\birm\b|dsh-codex-setup\.ps1/iu)
   assert.doesNotMatch(readmeZh, /安装提示词|更新提示词|卸载提示词/u)
   assert.match(readme, /cropped screenshots from the actual DSH interface/u)
-  assert.match(readmeZh, /docs\/assets\/ui-composer-zh-light\.png/u)
-  assert.match(readmeZh, /docs\/assets\/ui-composer-zh-dark\.png/u)
+  assert.match(readmeZh, /docs\/assets\/local-account-light\.png/u)
+  assert.match(readmeZh, /docs\/assets\/local-account-dark\.png/u)
   assert.doesNotMatch(readmeZh, /docs\/assets\/composer-quota-en\.png/u)
   for (const doc of [readme, readmeZh]) {
     for (const match of doc.matchAll(/docs\/assets\/([^\s)]+\.png)/gu)) {
@@ -234,17 +236,17 @@ test('each complete README stays in one language and links to the complete trans
 test('public readmes provide explicit update commands and verification', () => {
   const readmeEn = text('README.en.md')
   const readmeZh = text('README.md')
-  assert.match(readmeZh, /## 更新与卸载[\s\S]*插件[\s\S]*dsh plugin --profile web update dsh-codex-subscription[\s\S]*dsh plugin --profile web remove dsh-codex-subscription/u)
+  assert.match(readmeZh, /## 更新与卸载[\s\S]*插件[\s\S]*dsh plugin --profile desktop update \/absolute\/path\/dsh-codex-subscription-[\w.-]+\.tgz[\s\S]*dsh plugin --profile desktop remove dsh-codex-subscription/u)
   assert.match(readmeEn, /## Update and uninstall[\s\S]*Plugins[\s\S]*dsh plugin --profile web update dsh-codex-subscription[\s\S]*dsh plugin --profile web remove dsh-codex-subscription/u)
-  assert.match(readmeZh, /dsh plugin --profile web add dsh-codex-subscription/u)
+  assert.match(readmeZh, /dsh plugin --profile desktop add \/absolute\/path\/dsh-codex-subscription-[\w.-]+\.tgz/u)
   assert.match(readmeEn, /dsh plugin --profile web add dsh-codex-subscription/u)
-  for (const readme of [readmeZh, readmeEn]) {
+  for (const readme of [readmeEn]) {
     assert.match(readme, /```text\s+dsh-codex-subscription@\d+\.\d+\.\d+\s+```/u)
     assert.doesNotMatch(readme, /npx -y @deepseek-ai/u)
   }
   assert.doesNotMatch(readmeZh, /^## \d+\.\d+\.\d+ 重点变化$/mu)
   assert.doesNotMatch(readmeEn, /^## What's included in \d+\.\d+\.\d+$/mu)
-  assert.match(readmeZh, /\*\*模型感知上下文\*\*[\s\S]*模型目录[\s\S]*未保存的草稿/u)
+  assert.match(readmeZh, /完整使用方式见[\s\S]*docs\/GUIDE\.zh-CN\.md/u)
   assert.match(readmeEn, /\*\*Model-aware context\*\*[\s\S]*model directory[\s\S]*unsaved draft/u)
   assert.doesNotMatch(`${readmeZh}\n${readmeEn}`, /\birm\b|dsh-codex-setup\.ps1/iu)
 })
@@ -456,6 +458,13 @@ test('an alpha newer than the declared compatibility list is a notice, never a r
 
 test('the README install step names the exact released version, so a new release installs on its first day', () => {
   for (const [label, readme] of [['zh', text('README.md')], ['en', text('README.en.md')]]) {
+    if (label === 'zh') {
+      const commands = [...readme.matchAll(/^dsh plugin --profile \w+ (?:add|update) (\S+)$/gmu)].map(match => match[1])
+      assert.equal(commands.length, 2, 'the fork documents local package installation and updates')
+      for (const spec of commands) assert.ok(spec.endsWith(`dsh-codex-subscription-${manifest.version}.tgz`), 'the documented local artifact must match the fork version')
+      assert.match(readme, /只安装上游 npm 包不会获得/u)
+      continue
+    }
     const pinned = readme.match(/```text\s+dsh-codex-subscription@([\d.]+)\s+```/u)?.[1]
     if (manifest.version.includes('-')) {
       // A preview plugin beta is not advertised: the README keeps pinning the last stable release.
