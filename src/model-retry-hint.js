@@ -41,15 +41,20 @@ export function createModelRetryHint({ now = Date.now, ErrorClass = dshLlm.LlmEr
         const { providerRetryAfterMs: _delay, ...failure } = original
         return { ...failure, message: restriction, code: 'AUTH', ...(responseStatus === undefined ? {} : { status: responseStatus }) }
       }
+      // Newer hosts may already attach Retry-After to a merged Codex quota
+      // message. Keep the refusal, but leave quota recovery to its own policy.
+      if (/You have hit your ChatGPT usage limit/iu.test(original.message)) {
+        if (original.providerRetryAfterMs === undefined && original.code !== 'RATE_LIMIT') return original
+        const { providerRetryAfterMs: _delay, ...failure } = original
+        return original.code === 'RATE_LIMIT' ? { ...failure, code: 'PI_AI_ERROR' } : failure
+      }
       if (outputStarted || ['ABORTED', 'AUTH', 'INVALID_REQUEST', 'QUOTA', 'ACCOUNT_QUOTA', 'QUOTA_EXCEEDED'].includes(original.code) || (typeof dshLlm.isQuotaExceededError === 'function' && dshLlm.isQuotaExceededError(original.message))) return original
       const status = responseStatus ?? original.status
       const transientStreamFailure = original.code === 'PI_AI_ERROR'
         && (CODEX_OVERLOADED.test(original.message) || CODEX_REQUEST_FAILED.test(original.message))
         && (status === undefined || status >= 200 && status < 300)
       if (!response && !transientStreamFailure) return original
-      // Codex pi-ai collapses JSON 429 quota and rate-limit codes into the same
-      // usage-limit text. Do not guess that such a refusal is transient.
-      if (/You have hit your ChatGPT usage limit/iu.test(original.message) || response?.status === 429 && original.code !== 'RATE_LIMIT') return original
+      if (response?.status === 429 && original.code !== 'RATE_LIMIT') return original
       const code = response?.status === 429 ? 'RATE_LIMIT' : 'SERVER'
       let error
       try { error = new ErrorClass(original.message, code, response ? {

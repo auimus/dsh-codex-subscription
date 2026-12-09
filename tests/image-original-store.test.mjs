@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createToolResultMessage } from '@deepseek-ai/dsh-llm'
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session'
+import * as sessionSdk from '@deepseek-ai/dsh-session'
+import { createNativeSession, forkNativeSession } from './fixtures/native-session.mjs'
+
+const { SessionId, SessionStore } = sessionSdk
 
 import { decodeImagePresentation, decodeOriginalImageRef, inheritedOriginalImageRef, originalImageRefsEqual, ORIGINAL_IMAGE_CHUNK_BYTES } from '../src/image-original-contract.js'
 import { OriginalImageStore, pngDimensions } from '../src/image-original-store.js'
@@ -57,11 +60,15 @@ test('fork access requires an exact original reference in the inherited event pr
 }))
 
 test('real DSH forks inherit only original references present before their fork boundary', async () => withStore(async store => {
-  const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  const ctx = SessionStore ? new Context() : undefined
+  if (ctx) await ctx.plugin(SessionStore)
   try {
-    const parent = ctx.sessions.create(SessionId('image-parent'))
-    const early = ctx.sessions.fork(parent, undefined, SessionId('image-early'))
+    const create = id => ctx ? ctx.sessions.create(SessionId(id)) : createNativeSession(id)
+    const fork = (parent, id) => ctx ? ctx.sessions.fork(parent, undefined, SessionId(id)) : forkNativeSession(parent, id)
+    const parent = create('image-parent')
+    // The new native fork API requires an existing event as the boundary.
+    if (!ctx) parent.append('turn/start', { turn: 0 })
+    const early = fork(parent, 'image-early')
     const ref = await store.save(parent.id, PNG)
     parent.append('tool/result', {
       turn: 0,
@@ -73,8 +80,8 @@ test('real DSH forks inherit only original references present before their fork 
       }),
       meta: { kind: 'codex-subscription-image', schemaVersion: 1, original: ref },
     }, { surfaceOp: 'append' })
-    const child = ctx.sessions.fork(parent, undefined, SessionId('image-child'))
-    const grandchild = ctx.sessions.fork(child, undefined, SessionId('image-grandchild'))
+    const child = fork(parent, 'image-child')
+    const grandchild = fork(child, 'image-grandchild')
 
     assert.equal(inheritedOriginalImageRef(early, ref.assetId), undefined)
     for (const fork of [child, grandchild]) {
@@ -83,7 +90,7 @@ test('real DSH forks inherit only original references present before their fork 
       assert.deepEqual((await store.read(fork.id, ref.assetId, inherited))?.data, PNG)
     }
   } finally {
-    await ctx.fiber.dispose()
+    await ctx?.fiber.dispose()
   }
 }))
 

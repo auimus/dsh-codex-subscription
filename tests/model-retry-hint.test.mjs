@@ -91,6 +91,14 @@ for (const code of ['usage_limit_reached', 'rate_limit_exceeded']) test(`ambiguo
   assert.notEqual(failure.code, 'RATE_LIMIT')
 })
 
+test('a host-provided rate-limit classification and wait cannot force a generic Codex quota retry', () => {
+  const hint = createModelRetryHint()
+  hint.onResponse({ status: 429, headers: { 'retry-after': '2' } })
+  const original = { code: 'RATE_LIMIT', status: 429, message: 'You have hit your ChatGPT usage limit.', requestId: 'req-test', providerRetryAfterMs: 2000 }
+  assert.deepEqual(hint.failure(original), { code: 'PI_AI_ERROR', status: 429, message: original.message, requestId: 'req-test' })
+  assert.equal(original.providerRetryAfterMs, 2000)
+})
+
 test('native quota codes and cancellation retain their classification regardless of HTTP status', () => {
   for (const code of ['QUOTA', 'ACCOUNT_QUOTA', 'ABORTED']) {
     const hint = createModelRetryHint()
