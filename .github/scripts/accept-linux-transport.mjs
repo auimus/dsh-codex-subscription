@@ -42,7 +42,9 @@ const cohort = { node: process.version, platform: process.platform, arch: proces
   realAccount: false, syntheticStreams: true, wireModel: 'gpt-6.2-sol' }
 await writeFile(join(output, 'cohort.json'), JSON.stringify(cohort, null, 2))
 const baseline = join(root, 'published-connection.js')
-await writeFile(baseline, execFileSync('git', ['show', 'v3.2.34:src/subscription-connection.js'], { cwd: source }))
+// v3.2.34's commit is in fork history even when its upstream tag is absent.
+const baselineCommit = '84936dd21549acf1f12b17636111949c8c739fa6'
+await writeFile(baseline, execFileSync('git', ['show', `${baselineCommit}:src/subscription-connection.js`], { cwd: source }))
 const before = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, fixtureDependencies,
   '--test-name-pattern', 'another conversation streaming', 'tests/subscription-recovery.test.mjs'],
 { cwd: source, env: { ...env, DSH_TEST_CONNECTION_BASELINE: baseline }, encoding: 'utf8' })
@@ -51,7 +53,7 @@ await writeFile(join(output, 'published-baseline.log'), before.stdout + before.s
 assert.equal(before.status, 1, 'published baseline must reproduce the regression')
 assert.match(before.stdout + before.stderr, /probe-busy/u)
 assert.match(before.stdout + before.stderr, /ws-probe/u)
-await writeFile(join(output, 'regression.json'), JSON.stringify({ published: '3.2.34', baselineReproduced: true,
+await writeFile(join(output, 'regression.json'), JSON.stringify({ published: '3.2.34', baselineCommit, baselineReproduced: true,
   defect: 'another conversation streaming SSE defers a different idle scope probe', realAccount: false }, null, 2))
 await run(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, fixtureDependencies])
 const cli = join(runner, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
