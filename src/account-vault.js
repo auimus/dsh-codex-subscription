@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 const VERSION = 1
 const DEFAULT_LABEL = 'Account 1'
@@ -33,6 +33,42 @@ function emailFromAccessToken(access) {
   )
 }
 
+function accountClaims(credential) {
+  const access = decodeJwtPayload(credential?.access)
+  const id = decodeJwtPayload(credential?.idToken)
+  return {
+    access,
+    id,
+    auth: {
+      ...id?.['https://api.openai.com/auth'],
+      ...access?.['https://api.openai.com/auth'],
+    },
+  }
+}
+
+function accountPlanType(credential) {
+  const value = accountClaims(credential).auth.chatgpt_plan_type ?? credential?.planType
+  return typeof value === 'string' && /^[a-z0-9_-]{1,32}$/iu.test(value) ? value.toLowerCase() : undefined
+}
+
+function preserveLocalClaims(previous, next) {
+  return previous.idToken && !next.idToken && previous.accountId === next.accountId
+    ? { ...next, idToken: previous.idToken }
+    : next
+}
+
+/** Opaque local deduplication key: a user may belong to several subscription workspaces. */
+export function oauthAccountIdentity(credential) {
+  if (!credential) return undefined
+  const { access, id, auth } = accountClaims(credential)
+  const workspace = credential.accountId ?? auth.chatgpt_account_id
+  if (typeof workspace !== 'string' || workspace.length === 0) return undefined
+  const user = auth.chatgpt_user_id ?? auth.user_id ?? access?.sub ?? id?.sub ?? credential.email ?? ''
+  return createHash('sha256')
+    .update(JSON.stringify([workspace, user, accountPlanType(credential) ?? '']))
+    .digest('hex')
+}
+
 function sameOAuthAccount(previous, next) {
   if (typeof previous.accountId !== 'string' || previous.accountId.length === 0 || previous.accountId !== next.accountId) return false
   const old = decodeJwtPayload(previous.access)
@@ -46,6 +82,9 @@ function sameOAuthAccount(previous, next) {
 /** Normalize the one non-secret account attribute that may cross the UI boundary. */
 export function sanitizeOAuthCredential(value) {
   const credential = assertOAuthCredential(value)
+  const planType = accountPlanType(credential)
+  if (planType === undefined) delete credential.planType
+  else credential.planType = planType
   const email = emailFromAccessToken(credential.access) ?? normalizeAccountEmail(credential.email)
   if (email === undefined) {
     delete credential.email
@@ -96,6 +135,7 @@ function assertVaultRecord(record) {
       id: account.id,
       label: normalizeLabel(account.label),
       credential: sanitizeOAuthCredential(account.credential),
+      ...(account.localCodex === true ? { localCodex: true } : {}),
     }
   })
   if (!ids.has(record.payload.activeId)) throw new Error('Codex account vault active account is missing')
@@ -162,6 +202,8 @@ export class DshOAuthAccountVault {
     this.legacyRefs = Object.freeze([...(options.legacyRefs ?? [])])
     this.createId = options.createId ?? randomUUID
     this.onLegacySyncFailure = options.onLegacySyncFailure ?? (() => {})
+    this.localAuth = options.localAuth
+    this.localStateKey = `${this.key}-local-codex`
   }
 
   #enqueue(operation) {
@@ -179,7 +221,7 @@ export class DshOAuthAccountVault {
     return undefined
   }
 
-  async #ensurePayload() {
+  async #savedPayload() {
     const existing = await this.credentials.readRecord(this.key)
     if (existing !== undefined) return assertVaultRecord(existing)
     const legacy = await this.#legacyCredential()
@@ -195,6 +237,47 @@ export class DshOAuthAccountVault {
       }))
     })
     return assertVaultRecord(created)
+  }
+
+  async #ensurePayload() {
+    const payload = await this.#savedPayload()
+    if (this.localAuth === undefined) return payload
+    const state = (await this.credentials.readRecord(this.localStateKey))?.payload
+    if (state?.disabled === true) return payload
+    const raw = await this.localAuth.read()
+    if (raw === undefined) return payload
+    const credential = sanitizeOAuthCredential(raw)
+    const identity = oauthAccountIdentity(credential)
+    if (identity === undefined || state?.ignored?.includes(identity)) return payload
+    const existing = payload?.accounts.find(account => oauthAccountIdentity(account.credential) === identity)
+    if (existing?.localCodex && JSON.stringify(existing.credential) === JSON.stringify(credential)) return payload
+    const id = existing?.id ?? this.createId()
+    return assertVaultRecord(await this.credentials.modifyRecord(this.key, current => {
+      const saved = current === undefined ? undefined : assertVaultRecord(current)
+      const match = saved?.accounts.find(account => oauthAccountIdentity(account.credential) === identity)
+      const account = match
+        ? { ...match, credential, localCodex: true }
+        : { id, label: `Codex ${credential.planType ?? 'local'}`, credential, localCodex: true }
+      return Promise.resolve(grant({
+        ...(saved ?? { version: VERSION, activeId: id, accounts: [] }),
+        accounts: match
+          ? saved.accounts.map(value => value.id === match.id ? account : value)
+          : [...(saved?.accounts ?? []), account],
+      }))
+    }))
+  }
+
+  importLocal() {
+    return this.#enqueue(async () => {
+      const credential = await this.localAuth?.read()
+      if (credential === undefined) throw new Error('Codex local sign-in is unavailable')
+      const identity = oauthAccountIdentity(credential)
+      await this.credentials.modifyRecord(this.localStateKey, state => Promise.resolve(grant({
+        disabled: false,
+        ignored: (state?.payload?.ignored ?? []).filter(value => value !== identity),
+      })))
+      await this.#ensurePayload()
+    })
   }
 
   async #modifyPayload(update) {
@@ -233,6 +316,7 @@ export class DshOAuthAccountVault {
         active: account.id === payload.activeId,
         expiresAt: account.credential.expires,
         ...(account.credential.email === undefined ? {} : { email: account.credential.email }),
+        ...(account.credential.planType === undefined ? {} : { planType: account.credential.planType }),
       }))
     })
   }
@@ -271,10 +355,19 @@ export class DshOAuthAccountVault {
           result = previous
           return current
         }
-        const credential = sanitizeOAuthCredential(next)
+        const candidate = preserveLocalClaims(previous, next)
+        const localCodex = current.accounts[index].localCodex === true
+          && oauthAccountIdentity(previous) === oauthAccountIdentity(candidate)
+        const credential = sanitizeOAuthCredential(
+          localCodex && this.localAuth ? await this.localAuth.persistRefresh(previous, candidate) : candidate,
+        )
         if (credential.email === undefined && previous.email !== undefined) credential.email = previous.email
         const accounts = [...current.accounts]
-        accounts[index] = { ...accounts[index], credential }
+        accounts[index] = {
+          ...accounts[index],
+          credential,
+          ...(current.accounts[index].localCodex ? { localCodex } : {}),
+        }
         result = clone(credential)
         return { ...current, accounts }
       })
@@ -355,10 +448,19 @@ export class DshOAuthAccountVault {
           result = previous
           return current
         }
-        const credential = sanitizeOAuthCredential(next)
+        const candidate = preserveLocalClaims(previous, next)
+        const localCodex = current.accounts[index].localCodex === true
+          && oauthAccountIdentity(previous) === oauthAccountIdentity(candidate)
+        const credential = sanitizeOAuthCredential(
+          localCodex && this.localAuth ? await this.localAuth.persistRefresh(previous, candidate) : candidate,
+        )
         if (credential.email === undefined && previous.email !== undefined) credential.email = previous.email
         const accounts = [...current.accounts]
-        accounts[index] = { ...accounts[index], credential }
+        accounts[index] = {
+          ...accounts[index],
+          credential,
+          ...(current.accounts[index].localCodex ? { localCodex } : {}),
+        }
         result = clone(credential)
         return { ...current, accounts }
       })
@@ -368,6 +470,9 @@ export class DshOAuthAccountVault {
 
   deleteAll() {
     return this.#enqueue(async () => {
+      if (this.localAuth !== undefined) {
+        await this.credentials.modifyRecord(this.localStateKey, () => Promise.resolve(grant({ disabled: true })))
+      }
       await this.credentials.deleteRecord(this.key)
       await this.credentials.unset(this.legacyRef)
       for (const ref of this.legacyRefs) await this.credentials.unset(ref)
@@ -376,6 +481,15 @@ export class DshOAuthAccountVault {
 
   remove(id) {
     return this.#enqueue(async () => {
+      const payload = await this.#ensurePayload()
+      const account = payload?.accounts.find(value => value.id === id)
+      if (account?.localCodex && payload.accounts.length > 1) {
+        const identity = oauthAccountIdentity(account.credential)
+        await this.credentials.modifyRecord(this.localStateKey, state => Promise.resolve(grant({
+          ...state?.payload,
+          ignored: [...new Set([...(state?.payload?.ignored ?? []), identity])],
+        })))
+      }
       await this.#modifyPayload(current => {
         if (!current.accounts.some(account => account.id === id)) throw new Error('Unknown Codex account')
         if (current.accounts.length === 1) throw new Error('Cannot remove the last account; sign out instead')

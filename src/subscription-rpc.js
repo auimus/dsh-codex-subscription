@@ -482,7 +482,7 @@ export function createSubscriptionRpcHandler({
     const handler = Object.hasOwn(endpoints, endpoint) ? endpoints[endpoint] : undefined
     if (handler) return handler(payload, signal)
     const result = await authHandler(endpoint, payload, signal)
-    if (result.ok === true && (endpoint === 'logout' || endpoint === 'account/select' || endpoint === 'account/remove'
+    if (result.ok === true && (endpoint === 'logout' || endpoint === 'account/select' || endpoint === 'account/remove' || endpoint === 'account/import-local'
       || (endpoint === 'login/status' && result.value?.authenticated === true))) {
       // The account transaction has committed. Auxiliary cache failures must not
       // misreport that transaction or prevent the remaining invalidations.
@@ -491,6 +491,7 @@ export function createSubscriptionRpcHandler({
         usageProfileReader, resetCreditService, modelCatalog, onAccountChanged, onCleanupFailure,
       })
     } else if (result.ok === true && result.value?.authenticated === true
+      && !(endpoint === 'status' && payload?.localOnly === true)
       && modelCatalog?.status?.().source === 'unavailable' && modelCatalog.status().refresh === 'idle') {
       // Quota polling also reads sign-in status. Do not refresh the model catalog
       // every five seconds; startup, account changes and explicit refresh own it.

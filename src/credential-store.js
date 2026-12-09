@@ -194,6 +194,11 @@ export function createCodexAuthService(models, store, options = {}) {
       await accountVault.remove(id)
       return this.status()
     },
+    async importLocal() {
+      if (accountVault === undefined) throw new Error('Codex multi-account is unavailable')
+      await accountVault.importLocal()
+      return this.status()
+    },
     logout(options) {
       return models.logout(PROVIDER, options)
     },

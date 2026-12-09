@@ -1,7 +1,7 @@
 // Observes only owned operation names and outcomes, never parameters or output.
 const actions = Object.freeze({
   'login/start': 'account', 'login/submit': 'account', 'login/cancel': 'account', logout: 'account',
-  'account/select': 'accounts', 'account/remove': 'accounts', 'preferences/update': 'settings',
+  'account/select': 'accounts', 'account/remove': 'accounts', 'account/import-local': 'accounts', 'preferences/update': 'settings',
   'account/cleanup': 'accounts',
   'predictions/generate': 'predictions',
   usage: 'quota', 'preferences/models': 'models', 'storage/status': 'storage', 'storage/clear-forecast': 'storage',

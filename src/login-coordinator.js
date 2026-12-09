@@ -302,6 +302,14 @@ export class CodexLoginCoordinator {
   async removeAccount(id) {
     return publicClone(await this.auth.remove(id))
   }
+
+  async importLocalAccount() {
+    if (this.#activeId !== undefined) {
+      const active = this.#sessions.get(this.#activeId)
+      if (active !== undefined && !TERMINAL_PHASES.has(active.view.phase)) await this.cancel(active.view.id)
+    }
+    return publicClone(await this.auth.importLocal())
+  }
 }
 
 /** Map the loopback-only DSH Connection channel onto the coordinator. */
@@ -340,6 +348,7 @@ export function createCodexRpcHandler(coordinator, options = {}) {
       if (endpoint === 'logout') return ok(await coordinator.logout({ signal }))
       if (endpoint === 'account/select') return ok(await coordinator.selectAccount(input.id))
       if (endpoint === 'account/remove') return ok(await coordinator.removeAccount(input.id))
+      if (endpoint === 'account/import-local') return ok(await coordinator.importLocalAccount())
       return badRequest(`unknown Codex auth endpoint: ${endpoint}`)
     } catch (error) {
       if (signal.aborted) throw error

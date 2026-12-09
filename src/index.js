@@ -12,6 +12,7 @@ const z = createRequire(import.meta.resolve('@deepseek-ai/dsh-settings'))('@deep
 
 import { accountCredentialStore, createAccountUsageReader } from './account-usage.js'
 import { DshOAuthAccountVault } from './account-vault.js'
+import { createLocalCodexAuthSource } from './local-codex-auth.js'
 import {
   CUSTOM_CONTEXT_OVERRIDES_FIELD, MAX_CONTEXT_BUDGET, QUOTA_ALERT_MODES, QUOTA_ALERTS_FIELD,
   QUOTA_THRESHOLD_FIELDS, SEARCH_DOMAINS_FIELD, SEARCH_MODE_FIELD, SEARCH_MODES,
@@ -151,7 +152,7 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.on?.('tools/result', (exec, result) => diagnosticOperations.tool(exec, result)), 'codex-subscription: operation evidence')
 
   const originalImages = new OriginalImageStore()
-  const accountVault = new DshOAuthAccountVault(ctx.credentials, { key: ACCOUNT_VAULT_KEY, legacyRef: CREDENTIAL_REF, legacyRefs: [LEGACY_CREDENTIAL_REF] })
+  const accountVault = new DshOAuthAccountVault(ctx.credentials, { key: ACCOUNT_VAULT_KEY, legacyRef: CREDENTIAL_REF, legacyRefs: [LEGACY_CREDENTIAL_REF], localAuth: createLocalCodexAuthSource() })
   const store = new DshOAuthCredentialStore(ctx.credentials, CREDENTIAL_REF, [LEGACY_CREDENTIAL_REF], { expirySkewMs: OAUTH_EXPIRY_SKEW_MS, vault: accountVault })
   const baseProvider = openaiCodexProvider()
   let resolveAuth = async () => undefined

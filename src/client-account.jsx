@@ -41,6 +41,23 @@ export function AccountCard({ rpc, t, account, setAccount, onSignedOut, active =
   const call = (endpoint, payload = {}) => recoveryCall(rpc, endpoint, payload)
 
   useEffect(() => {
+    if (busy || adding || renewId !== undefined || flow !== undefined) return undefined
+    let live = true
+    let reading = false
+    const timer = window.setInterval(() => {
+      if (reading || document.hidden) return
+      reading = true
+      recoveryCall(rpc, 'status', { localOnly: true }).then(next => {
+        if (!live || JSON.stringify(next) === JSON.stringify(account)) return
+        setAccount(next)
+        onSignedOut()
+        notifyQuickQuota()
+      }).catch(() => {}).finally(() => { reading = false })
+    }, 3000)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [rpc, account, busy, adding, renewId, flow, setAccount])
+
+  useEffect(() => {
     if (emailVisibilityKey === accountVisibilityKey) return
     setEmailVisible(false)
     setEmailVisibilityKey(accountVisibilityKey)
@@ -121,6 +138,13 @@ export function AccountCard({ rpc, t, account, setAccount, onSignedOut, active =
       setAccount(next); setFlow(undefined); onSignedOut(); notifyQuickQuota()
     }).catch(() => setError(t('failed'))).finally(() => setBusy(false))
   }
+  const importLocal = () => {
+    flowGeneration.current += 1
+    setBusy(true); setError(undefined)
+    void call('account/import-local').then(next => {
+      setAccount(next); setFlow(undefined); setAdding(false); setRenewId(undefined); onSignedOut(); notifyQuickQuota()
+    }).catch(() => setError(t('localCodexUnavailable'))).finally(() => setBusy(false))
+  }
   const selectAccount = id => {
     setBusy(true); setError(undefined)
     void call('account/select', { id }).then(next => {
@@ -158,9 +182,11 @@ export function AccountCard({ rpc, t, account, setAccount, onSignedOut, active =
   </>
   return <div className="codexSubscriptionCard">
     <div className="codexSubscriptionAccountRow">
-      <div className="codexSubscriptionStatus" role="status">{accountReady ? signedIn ? t('savedAccounts') : t('disconnected') : t('accountLoading')}</div>
+      <div className="codexSubscriptionStatus" role="status"><span className="codexSubscriptionDot" data-state={accountReady ? signedIn ? 'connected' : 'disconnected' : 'loading'} aria-hidden="true" />{accountReady ? signedIn ? t('savedAccounts') : t('disconnected') : t('accountLoading')}</div>
       <div className="codexSubscriptionActions">{signedIn ? <><Button type="button" variant="outline" disabled={busy || loginVisible} onClick={() => { setFlow(undefined); setError(undefined); setRenewId(undefined); setAdding(true) }}>{t('addAccount')}</Button>{confirmSignOut ? <><Button type="button" variant="outline" disabled={busy} onClick={logout}>{t('signOutConfirm')}</Button><Button type="button" variant="outline" onClick={() => setConfirmSignOut(false)}>{t('removeCancel')}</Button></> : <Button type="button" variant="outline" disabled={busy || loginVisible} onClick={() => setConfirmSignOut(true)}>{t(accounts.length > 1 ? 'signOutAll' : 'logout')}</Button>}</> : accountReady && (flow === undefined || ['failed', 'cancelled'].includes(flow.phase)) ? <><Button type="button" variant="primary" disabled={busy} onClick={() => begin('browser')}>{t('browserLogin')}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => begin('device_code')}>{t('deviceLogin')}</Button></> : null}</div>
     </div>
+    <div className="codexSubscriptionActions codexSubscriptionLocalRow"><Button type="button" variant="outline" disabled={busy || loginVisible} onClick={importLocal}>{t('localCodexImport')}</Button></div>
+    <Hint t={t} as="p">{t('localCodexHint')}</Hint>
     {signedIn && accounts.length > 0 ? <div className="codexSubscriptionAccounts">
       {accounts.map(candidate => {
         const entry = quotas.entries[candidate.id]
@@ -169,6 +195,7 @@ export function AccountCard({ rpc, t, account, setAccount, onSignedOut, active =
           <div className="codexSubscriptionAccount" data-active={candidate.active}>
             <div className="codexSubscriptionAccountMain">
               <AccountEmail candidate={candidate} fallback={candidate.label} t={t} emailVisible={emailVisibleForAccount} onClick={toggleEmail} />
+              {candidate.planType ? <span className="codexSubscriptionAccountQuota codexSubscriptionPlanTag">{candidate.planType}</span> : null}
               <AccountQuota entry={entry} loading={quotas.busy} showQuota={accounts.length > 1} t={t} />
             </div>
             <div className="codexSubscriptionActions">

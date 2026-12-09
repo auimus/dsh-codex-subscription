@@ -6,6 +6,9 @@ import test from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Isolate plugin integration tests from any real local ~/.codex/auth.json on the developer host.
+process.env.CODEX_HOME = join(tmpdir(), `dsh-codex-plugin-integration-isolated-${process.pid}`)
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { openaiCodexProvider } from '../src/pi-ai-runtime.js'
