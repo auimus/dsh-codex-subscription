@@ -19,9 +19,8 @@ export function createRemoteHistorySource({ query, loadModule = createRequire(im
     }
     const session = load('@deepseek-ai/dsh-session')
     if (!session) return undefined
-    const foldSurface = typeof session.foldSurface === 'function'
-      ? session.foldSurface
-      : load('@deepseek-ai/dsh-session-store')?.foldSurface
+    const sessionStore = typeof session.foldSurface === 'function' ? session : load('@deepseek-ai/dsh-session-store')
+    const foldSurface = session.foldSurface ?? sessionStore?.foldSurface
     const catalog = load('@deepseek-ai/dsh-session-format-catalog/message-projections')
     if (typeof foldSurface !== 'function' || typeof session.deriveEventMessage !== 'function'
       || !Array.isArray(catalog?.currentSessionMessageProjections)) return undefined

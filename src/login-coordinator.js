@@ -360,5 +360,3 @@ export function createCodexRpcHandler(coordinator, options = {}) {
     }
   }
 }
-
-export const createCodexAuthRpcHandler = createCodexRpcHandler
