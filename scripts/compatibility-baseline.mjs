@@ -9,7 +9,18 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 export function publishedBaseline(published, run = git) {
   if (published.name !== 'dsh-codex-subscription' || !exact(published.version)) throw Error('Invalid published plugin identity')
   const tag = `v${published.version}`
-  run('fetch', '--no-tags', 'origin', `refs/tags/${tag}:refs/tags/${tag}`)
+  try {
+    run('fetch', '--no-tags', 'origin', `refs/tags/${tag}:refs/tags/${tag}`)
+  } catch (error) {
+    // A fork syncs branches but not the publisher's tags, so origin may not
+    // carry the published tag at all. Fall back to the repository the npm
+    // package itself declares; the tag/commit identity checks below still
+    // pin the result to the exact published release.
+    const declared = typeof published.repository === 'string' ? published.repository : published.repository?.url
+    const upstream = /^git\+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+?)(?:\.git)?$/u.exec(declared ?? '')?.[1]
+    if (!upstream) throw error
+    run('fetch', '--no-tags', `${upstream}.git`, `refs/tags/${tag}:refs/tags/${tag}`)
+  }
   const commit = run('rev-parse', `${tag}^{commit}`)
   const manifest = JSON.parse(run('show', `${commit}:package.json`))
   if (!sha(commit) || manifest.name !== published.name || manifest.version !== published.version

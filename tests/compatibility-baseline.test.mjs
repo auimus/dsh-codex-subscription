@@ -38,3 +38,23 @@ test('the actual candidate tree extends the published tag and excludes divergent
     assert.throws(()=>publishedBaseline({...manifest,version:'3.2.4',gitHead:'a'.repeat(40)},(...args)=>git(repo,...args)),/identity/)
   } finally { rmSync(root,{recursive:true,force:true}) }
 })
+
+test('a fork without the published tag falls back to the repository declared by the npm package', () => {
+  const commit = 'a'.repeat(40)
+  const calls = []
+  const run = (...args) => {
+    calls.push(args)
+    if (args[0] === 'fetch' && args[2] === 'origin') throw new Error("couldn't find remote ref")
+    if (args[0] === 'rev-parse') return commit
+    if (args[0] === 'show') return JSON.stringify({ name: 'dsh-codex-subscription', version: '3.3.0' })
+    return ''
+  }
+  const published = { name: 'dsh-codex-subscription', version: '3.3.0',
+    repository: { type: 'git', url: 'git+https://github.com/WSL043/dsh-codex-subscription.git' } }
+  assert.deepEqual(publishedBaseline(published, run), { tag: 'v3.3.0', sha: commit, version: '3.3.0' })
+  assert.deepEqual(calls[1], ['fetch', '--no-tags', 'https://github.com/WSL043/dsh-codex-subscription.git',
+    'refs/tags/v3.3.0:refs/tags/v3.3.0'])
+  // Without a declared GitHub repository the original fetch failure stands.
+  assert.throws(() => publishedBaseline({ name: 'dsh-codex-subscription', version: '3.3.0' }, run),
+    /couldn't find remote ref/u)
+})
